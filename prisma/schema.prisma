@@ -1,0 +1,139 @@
+// 3DVR 室內3D設計＋VR漫遊｜官網與預約系統
+// PRD: customers, leads, events, availability_rules, blackout_dates, cases
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  lineId    String?  @map("line_id")
+  email     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  leads     Lead[]
+}
+
+model Lead {
+  id               String   @id @default(cuid())
+  customerId       String   @map("customer_id")
+  customer         Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  region           String   // 北投/士林/中山大同/大安信義/三重新莊/其他
+  addressNote      String?  @map("address_note")
+  areaPing         Float?   @map("area_ping")
+  purpose          String   // 買方決策/房仲成交工具/投資評估/賣方包裝
+  hasFloorplan     Boolean  @default(false) @map("has_floorplan")
+  styleKeywords    String?  @map("style_keywords")
+  refLinks         Json?    @map("ref_links") // string[]
+  constraintsNotes String?  @map("constraints_notes")
+  status           LeadStatus @default(NEW)
+  videoShot        Boolean  @default(false) @map("video_shot") // 影片已拍（ONSITE 完成必勾）
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  events           Event[]
+}
+
+enum LeadStatus {
+  NEW
+  PHONE_BOOKED
+  PHONE_DONE
+  ONSITE_SCHEDULED
+  ONSITE_DONE
+  DESIGN_IN_PROGRESS
+  DONE
+  DROPPED
+}
+
+model Event {
+  id             String     @id @default(cuid())
+  leadId         String?    @map("lead_id") // BLOCK 可無 lead
+  lead           Lead?      @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  type           EventType
+  startAt        DateTime   @map("start_at")
+  endAt          DateTime   @map("end_at")
+  bufferBeforeMin Int       @default(0) @map("buffer_before_min")
+  bufferAfterMin  Int       @default(0) @map("buffer_after_min")
+  status         EventStatus @default(BOOKED)
+  notes          String?
+  createdAt      DateTime   @default(now()) @map("created_at")
+}
+
+enum EventType {
+  PHONE   // 30 min
+  ONSITE  // 120 min + buffer 30/30
+  BLOCK
+}
+
+enum EventStatus {
+  BOOKED
+  COMPLETED
+  CANCELED
+}
+
+model AvailabilityRule {
+  id          String @id @default(cuid())
+  weekday    Int    // 0-6
+  startTime   String @map("start_time") // "10:00"
+  endTime     String @map("end_time")   // "20:00"
+  slotMinutes Int    @default(30) @map("slot_minutes")
+  enabled     Boolean @default(true)
+}
+
+model BlackoutDate {
+  date   DateTime @id @db.Date
+  reason String?
+}
+
+model Case {
+  id             String   @id @default(cuid())
+  title          String
+  coverImageUrl  String   @map("cover_image_url")
+  beforeImageUrl String?  @map("before_image_url")
+  afterImageUrl  String?  @map("after_image_url")
+  vrLinkUrl      String?  @map("vr_link_url")
+  description    String?
+  orderIndex     Int      @default(0) @map("order_index")
+  createdAt      DateTime @default(now()) @map("created_at")
+}
+
+// NextAuth 所需（Credentials 登入時可不使用，但 schema 需完整）
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime? @map("email_verified")
+  image         String?
+  password      String?   // 簡化：用 credentials 登入
+  accounts      Account[]
+  sessions      Session[]
+}
